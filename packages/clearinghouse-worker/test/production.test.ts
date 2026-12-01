@@ -434,6 +434,19 @@ describe('Production mode: self-serve accounts, scoped keys and Ed25519 receipts
     // The return page confirms the credited top-up.
     const page = await (await worker.fetch(new Request(`${BASE}/pay?status=success&session_id=cs_unpaid_1`), env, ctx)).text();
     expect(page).toContain('$10.00 USD added to');
+
+    // Another product's checkout on the same Stripe account is acknowledged, so Stripe does not retry it.
+    for (const [id, extra] of [
+      ['evt_4', { client_reference_id: 'key_other', metadata: { kind: 'app_mover_checkout' } }],
+      ['evt_5', {}],
+    ] as const) {
+      const foreign = await send(id, { id: `cs_${id}`, amount_total: 100, payment_status: 'paid', ...extra });
+      expect(foreign.status).toBe(200);
+      expect(((await foreign.json()) as { ignored: boolean }).ignored).toBe(true);
+    }
+    // A Tollbooth session with its account id missing is still reported as a failure.
+    const broken = await send('evt_6', { id: 'cs_broken', metadata: { kind: 'wallet_topup' }, payment_status: 'paid' });
+    expect(broken.status).toBe(400);
   });
 
   it('keeps checkout closed until sales open, then only for accounts that exist, with metadata', async () => {

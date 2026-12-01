@@ -1442,6 +1442,14 @@ async function handleStripeWebhook(request: Request, env: Env): Promise<Response
       meta.target_tier = cents === 7900 ? 'agency' : cents === 3900 ? 'pro' : '';
     }
   }
+  // Stripe sends every checkout on this account to every subscribed endpoint, so most sessions belong to
+  // another studio product. Acknowledge those; a Tollbooth session with a field missing still fails below.
+  const isTollboothSession =
+    meta.kind === 'wallet_topup' || meta.kind === 'tier_upgrade' || Boolean(meta.wallet_id || meta.developer_id);
+  if (!isTollboothSession) {
+    console.log('stripe_webhook_foreign_checkout', event.id, session.id ?? '', meta.kind ?? '');
+    return jsonWithCors({ received: true, ignored: true, reason: 'not_a_tollbooth_checkout' });
+  }
   const now = Math.floor(Date.now() / 1000);
 
   if (meta.kind === 'tier_upgrade' && meta.developer_id) {
