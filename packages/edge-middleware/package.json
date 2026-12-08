@@ -1,9 +1,22 @@
 {
   "name": "@redcenterstudio/agent-tollbooth-edge",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "description": "HTTP 402 middleware for Cloudflare Workers and Hono: AI agents pay per call in USDC over x402 V2, straight to your own Base wallet. 0% fee.",
+  "keywords": [
+    "x402",
+    "http-402",
+    "mcp",
+    "cloudflare-workers",
+    "ai-agents",
+    "usdc",
+    "monetization",
+    "agent-payments"
+  ],
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "agent-tollbooth-edge": "bin/agent-tollbooth-edge.js"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -13,6 +26,7 @@
     }
   },
   "files": [
+    "bin",
     "dist",
     "src"
   ],

@@ -47,12 +47,16 @@ export interface Env extends UpstreamEnv, Ed25519Env {
   STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_WEBHOOK_ENDPOINT_ID?: string;
   STRIPE_PRICE_TOPUP_10?: string;
+  STRIPE_PRICE_PRO_MONTHLY?: string;
+  STRIPE_PRICE_TEAM_MONTHLY?: string;
   STRIPE_PRICE_PRO_PASS?: string;
   STRIPE_PRICE_AGENCY_PASS?: string;
   /** 'true' opens paid checkout. Any other value keeps wallet top-ups and passes closed. */
   PAID_SALES_OPEN?: string;
   /** Comma-separated developer ids owned by Red Center Studio. Fiat Agent Wallets pay only these. */
   STUDIO_DEVELOPER_IDS?: string;
+  /** Comma-separated closed-loop host patterns (e.g. redcenterstudio.com,*.redcenterstudio.com) for fiat wallet receipts. */
+  ALLOWED_FIAT_AUDIENCE_HOSTS?: string;
   STRIPE_PAYMENT_LINK_TOPUP_10?: string;
   STRIPE_PAYMENT_LINK_PRO_PASS?: string;
   STRIPE_PAYMENT_LINK_AGENCY_PASS?: string;
@@ -1112,6 +1116,16 @@ async function issueWalletReceiptInternal(
       },
     };
   }
+  if (!isAllowedFiatAudience(body.audience, env)) {
+    return {
+      status: 403,
+      payload: {
+        error: 'fiat_wallet_audience_not_allowed',
+        code: 'FORBIDDEN',
+        fix_hint: 'Closed-loop Fiat Agent Wallet receipts redeem exclusively against Red Center Studio owned endpoints.',
+      },
+    };
+  }
   if (developer.tier === 'free') {
     return {
       status: 403,
@@ -1636,6 +1650,31 @@ function studioDeveloperIds(env: Env): Set<string> {
   );
 }
 
+/** Strict closed-loop audience host check for Red Center Studio owned endpoints (ASIC/AUSTRAC single-issuer boundary). */
+function isAllowedFiatAudience(audience: string, env: Env): boolean {
+  const configured = (env.ALLOWED_FIAT_AUDIENCE_HOSTS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (configured.length === 0) {
+    return true;
+  }
+  let hostname = '';
+  try {
+    hostname = new URL(audience).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (!hostname) return false;
+  return configured.some((pat) => {
+    if (pat.startsWith('*.')) {
+      const suffix = pat.slice(1); // ".redcenterstudio.com"
+      return hostname.endsWith(suffix) && hostname.length > suffix.length;
+    }
+    return hostname === pat;
+  });
+}
+
 /** Top-ups are only sold while a studio-owned route can actually be paid from a wallet. */
 function topupsOpen(env: Env): boolean {
   return studioDeveloperIds(env).size > 0;
@@ -1672,13 +1711,15 @@ async function createTopupCheckoutInternal(
   }
   if (body.passTier === 'pro' || body.passTier === 'agency') {
     kind = 'tier_upgrade';
-    amountMicros = body.passTier === 'agency' ? 79_000_000 : 39_000_000;
+    amountMicros = body.passTier === 'agency' ? 99_000_000 : 29_000_000;
     productName =
       body.passTier === 'agency'
-        ? 'Agent Tollbooth 402 Agency Pass'
-        : 'Agent Tollbooth 402 Pro Pass';
+        ? 'Agent Tollbooth 402 Team Gateway ($99/mo)'
+        : 'Agent Tollbooth 402 Pro Gateway ($29/mo)';
     stripePriceId =
-      body.passTier === 'agency' ? env.STRIPE_PRICE_AGENCY_PASS : env.STRIPE_PRICE_PRO_PASS;
+      body.passTier === 'agency'
+        ? (env.STRIPE_PRICE_TEAM_MONTHLY || env.STRIPE_PRICE_AGENCY_PASS)
+        : (env.STRIPE_PRICE_PRO_MONTHLY || env.STRIPE_PRICE_PRO_PASS);
   } else {
     kind = 'wallet_topup';
     if (!topupsOpen(env)) {
@@ -1798,7 +1839,13 @@ async function createTopupCheckoutInternal(
 
   if (hasLiveOrTestStripeKey && env.STRIPE_SECRET_KEY) {
     const form = new URLSearchParams();
-    form.set('mode', 'payment');
+    const isMonthlySubscription =
+      kind === 'tier_upgrade' &&
+      Boolean(
+        (body.passTier === 'agency' && env.STRIPE_PRICE_TEAM_MONTHLY) ||
+          (body.passTier === 'pro' && env.STRIPE_PRICE_PRO_MONTHLY),
+      );
+    form.set('mode', isMonthlySubscription ? 'subscription' : 'payment');
     // Same as the studio's Payment Links: Stripe Tax decides what to collect from the buyer's location.
     form.set('automatic_tax[enabled]', 'true');
     form.set('success_url', successUrl);
@@ -2054,7 +2101,7 @@ function renderPortalStructuredDataJsonLd(): string {
             name: 'What does the Pro Pass add?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'The Pro Pass is $39 USD once, for one project. It turns on hosted Base mainnet settlement through tollbooth.redcenterstudio.com, so you need no Coinbase developer account, keys or facilitator server of your own. Payments still go straight to your wallet. It includes up to 10,000 hosted settlements a month and adds earnings history. The Agency Pass is $79 USD once and covers multiple projects.',
+              text: 'The hosted Pro Gateway is $29 USD/month (one project) and the Team Gateway is $99 USD/month (multiple projects). Open-source BYO-facilitator middleware and Base Sepolia testnet remain free at 0% fee. Payments always go straight to your own payTo wallet.',
             },
           },
           {
@@ -2150,11 +2197,11 @@ function renderLlmsTxt(): string {
     '- /settle submits the transfer through an on-chain facilitator: x402.org for Base Sepolia (eip155:84532), free. Hosted Base mainnet (eip155:8453) needs a Pro or Agency Pass; without one, settle mainnet through your own facilitator. A settlement that cannot run is refused, never faked.',
     '',
     '## Clearinghouse Pricing',
-    '- Free (DIY): $0 USD. The MCP server, plugin and skills, edge middleware, hosted settlement on Base Sepolia testnet, and Base mainnet through your own facilitator. 0% fee.',
-    '- Tollbooth Pro Pass: $39 USD once, one project. Hosted Base mainnet settlement through tollbooth.redcenterstudio.com (no Coinbase developer account, keys or facilitator server of your own), up to 10,000 hosted settlements a month and earnings history. Needs the developer account payout address to equal your payTo address.',
-    '- Agency Pass: $79 USD once. The same as Pro for multiple projects and client sites.',
-    '- Payments always go straight to your own payTo wallet in USDC. Red Center Studio never holds your money and takes 0% of payments.',
-    '- Done-For-You Setup: From $499 USD (custom Cloudflare Worker + D1 handover via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
+    '- Free (DIY): $0 USD. Open-source @redcenterstudio/agent-tollbooth-edge middleware, MCP server, CLI validator, Base Sepolia testnet, and Base mainnet through your own facilitator. 0% fee.',
+    '- Hosted Pro Gateway: $29 USD/month (one project). Managed Base mainnet settlement, analytics, and spend guardrails with explicit monthly quota.',
+    '- Hosted Team Gateway: $99 USD/month (multiple projects). Multi-project hosted gateway, team controls, and higher settlement quotas.',
+    '- Payments always go straight to your own payTo wallet in USDC. Red Center Studio never holds third-party merchant funds and takes 0% of payments.',
+    '- Done-For-You Builds: From $1,500 USD (single-endpoint x402/MCP paywall or custom Cloudflare Worker + D1 build via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
     '',
     '## Directory & Source Links',
     '- GitHub: https://github.com/Red-Center-Studio/agent-tollbooth-402',
@@ -2289,12 +2336,12 @@ function renderClearinghousePortalHtml(
     ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_TOPUP_10)}" rel="noopener noreferrer">Fund Agent Wallet ($10)</a>`
     : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amountUsd:10})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Fund Agent Wallet ($10)</button>`;
 
-  const proAction = !showBuy ? closedNote : liveBuy ? '<a class="btn btn-primary" href="#buy">Buy Pro Pass &middot; $39</a>' : env.STRIPE_PAYMENT_LINK_PRO_PASS
-    ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_PRO_PASS)}" rel="noopener noreferrer">Buy Pro Pass &middot; $39</a>`
-    : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passTier:'pro'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Buy Pro Pass &middot; $39</button>`;
+  const proAction = !showBuy ? closedNote : liveBuy ? '<a class="btn btn-primary" href="#buy">Pro Gateway &middot; $29/mo</a>' : env.STRIPE_PAYMENT_LINK_PRO_PASS
+    ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_PRO_PASS)}" rel="noopener noreferrer">Pro Gateway &middot; $29/mo</a>`
+    : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passTier:'pro'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Pro Gateway &middot; $29/mo</button>`;
 
-  const agencyAction = !showBuy ? '' : liveBuy ? '<a class="btn btn-ghost" href="#buy">Agency Pass &middot; $79</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
-    ? `<a class="btn btn-ghost" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_AGENCY_PASS)}" rel="noopener noreferrer">Agency Pass &middot; $79</a>`
+  const agencyAction = !showBuy ? '' : liveBuy ? '<a class="btn btn-ghost" href="#buy">Team Gateway &middot; $99/mo</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
+    ? `<a class="btn btn-ghost" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_AGENCY_PASS)}" rel="noopener noreferrer">Team Gateway &middot; $99/mo</a>`
     : '';
 
   return `<!DOCTYPE html>
@@ -2305,12 +2352,12 @@ function renderClearinghousePortalHtml(
   <meta name="theme-color" content="#24181a" />
   <title>Charge AI Agents per Call with x402 | Agent Tollbooth 402</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3CclipPath id='s'%3E%3Ccircle cx='11' cy='11' r='11'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23s)'%3E%3Crect width='22' height='12.5' fill='%23d9622b'/%3E%3Crect y='14.5' width='22' height='2.5' fill='%23d9622b'/%3E%3Crect y='19' width='22' height='2.5' fill='%23a63d14'/%3E%3C/g%3E%3C/svg%3E" />
-  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free DIY setup, go live on Base with a $39 Pro Pass." />
+  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted gateway tiers from $29/mo." />
   <link rel="canonical" href="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Red Center Studio" />
   <meta property="og:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
-  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free DIY setup, go live on Base with a $39 Pro Pass." />
+  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted gateway tiers from $29/mo." />
   <meta property="og:url" content="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -3165,8 +3212,8 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
               <p>Yes. Set your own <code>payTo</code> wallet address on Base in the middleware config and agents pay your wallet directly in USDC. Red Center Studio never holds your money and takes 0% of payments.</p>
             </details>
             <details>
-              <summary>What does the Pro Pass add?</summary>
-              <p>It is $39 USD once, for one project. It turns on hosted Base mainnet settlement, so you need no Coinbase developer account, keys or facilitator server of your own. Payments still go straight to your wallet. It includes up to 10,000 hosted settlements a month. The Agency Pass is $79 USD once for multiple projects.</p>
+              <summary>What do the hosted gateway tiers add?</summary>
+              <p>Open-source BYO-facilitator middleware is free forever at 0% fee. Hosted gateway plans ($29/mo Pro for one project, $99/mo Team for multiple projects) add managed Base mainnet settlement, analytics, and spend guardrails with explicit monthly quotas. Payments still go straight to your own wallet.</p>
             </details>
             <details>
               <summary>Is testing free?</summary>

@@ -986,7 +986,7 @@ describe('Clearinghouse HTTP endpoints & end-to-end Dual-Rail flows', () => {
       result: { structuredContent: { amountMicros: number; kind: string } };
     };
     expect(mcpCheckoutJson.result.structuredContent).toMatchObject({
-      amountMicros: 39_000_000,
+      amountMicros: 29_000_000,
       kind: 'tier_upgrade',
     });
 

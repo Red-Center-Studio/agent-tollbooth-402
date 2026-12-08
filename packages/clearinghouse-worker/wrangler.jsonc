@@ -21,14 +21,13 @@
   "vars": {
     "PRO_PASS_URL": "https://tollbooth.redcenterstudio.com/pay",
     "ENVIRONMENT": "production",
-    "PAID_SALES_OPEN": "true",
+    "PAID_SALES_OPEN": "false",
+    "ALLOWED_FIAT_AUDIENCE_HOSTS": "redcenterstudio.com,*.redcenterstudio.com",
     "STRIPE_WEBHOOK_ENDPOINT_ID": "we_1UcxFBHEzENMJ5rpKmaaJeGp",
     "STRIPE_PRICE_TOPUP_10": "price_1UcxIZHEzENMJ5rpmbOcFzrV",
-    "STRIPE_PRICE_PRO_PASS": "price_1UcxKKHEzENMJ5rpCd2Sl0Sw",
-    "STRIPE_PRICE_AGENCY_PASS": "price_1UcxM1HEzENMJ5rp5lMD64ZI",
-    "STRIPE_PAYMENT_LINK_TOPUP_10": "https://buy.stripe.com/fZubJ1eKU4Mk7VL5eKbEA0h",
-    "STRIPE_PAYMENT_LINK_PRO_PASS": "https://buy.stripe.com/14AcN5cCM5Qo2BrdLgbEA0i",
-    "STRIPE_PAYMENT_LINK_AGENCY_PASS": "https://buy.stripe.com/cNicN5eKUdiQgshfTobEA0j"
+    "STRIPE_PRICE_PRO_MONTHLY": "",
+    "STRIPE_PRICE_TEAM_MONTHLY": "",
+    "STRIPE_PAYMENT_LINK_TOPUP_10": "https://buy.stripe.com/fZubJ1eKU4Mk7VL5eKbEA0h"
   },
   "d1_databases": [
     {

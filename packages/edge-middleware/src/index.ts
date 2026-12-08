@@ -66,7 +66,7 @@ export const DEFAULT_PRICE_USD = 0.01;
 export const SANDBOX_HMAC_SECRET = 'rcs_sandbox_local_dev_secret_32bytes_deterministic';
 
 export const CORS_EXPOSE_HEADERS =
-  'PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Agent-Receipt, WWW-Authenticate, X-Tollbooth-Rail';
+  'PAYMENT-REQUIRED, PAYMENT-RESPONSE, WWW-Authenticate, Payment-Receipt, X-Agent-Receipt, X-Tollbooth-Rail';
 export const CORS_ALLOW_HEADERS =
   'Content-Type, Authorization, PAYMENT-SIGNATURE, X-Agent-Receipt, Idempotency-Key';
 
@@ -204,6 +204,7 @@ export interface X402PaymentResponse {
   payer: string | null;
   settledAmount?: string;
   rail?: TollboothRail;
+  bazaarStatus?: 'received' | 'advertised' | 'none';
   errorReason: string | null;
 }
 
@@ -214,10 +215,30 @@ export interface X402VerifyResponse {
 
 export interface X402SettleResponse {
   success: boolean;
-  txHash: string | null;
+  txHash?: string | null;
+  transaction?: string | null;
   network?: string;
   settledAmount?: string;
   errorReason: string | null;
+}
+
+export interface BazaarExtensionMetadata {
+  info: {
+    input: {
+      type?: string;
+      method?: string;
+      bodyType?: 'json' | 'form-data' | 'text';
+      body?: unknown;
+      queryParams?: Record<string, unknown>;
+    };
+    output?: {
+      type?: string;
+      example?: unknown;
+    };
+  };
+  schema: Record<string, unknown>;
+  tags?: string[];
+  description?: string;
 }
 
 export interface TollboothRouteConfig {
@@ -234,6 +255,8 @@ export interface TollboothRouteConfig {
   asset?: string;
   payTo?: string;
   maxTimeoutSeconds?: number;
+  bazaar?: BazaarExtensionMetadata;
+  extensions?: Record<string, unknown>;
   /**
    * Price an MCP (JSON-RPC over HTTP) endpoint per tool. Keys are tool names, values USD prices
    * (e.g. 0.01 or "$0.01"); 0 makes a tool free. Only `tools/call` is charged: `initialize`,
@@ -1504,7 +1527,19 @@ function buildPaymentRequiredChallenge(
     ? ['x402-v2', 'rcs-fiat-wallet']
     : ['x402-v2'];
 
-  const extensions: Record<string, unknown> = {};
+  const extensions: Record<string, unknown> = { ...(route.extensions ?? {}) };
+  if (route.bazaar) {
+    const cleanTags = Array.isArray(route.bazaar.tags)
+      ? route.bazaar.tags
+          .map((t) => String(t).replace(/[^\x20-\x7E]/g, '').trim().slice(0, 32))
+          .filter((t) => t.length > 0)
+          .slice(0, 5)
+      : undefined;
+    extensions.bazaar = {
+      ...route.bazaar,
+      ...(cleanTags ? { tags: cleanTags } : {}),
+    };
+  }
   if (config.fiatWallet) {
     extensions.fiatAgentWallet = {
       clearinghouseUrl:
@@ -1799,7 +1834,7 @@ async function evaluateTollboothRequest(
     return {
       rollback,
       finalizeResponse: async (downstreamResponse: Response) => {
-        if (downstreamResponse.status >= 500) {
+        if (downstreamResponse.status >= 400) {
           await rollback();
           return downstreamResponse;
         }
@@ -1812,6 +1847,7 @@ async function evaluateTollboothRequest(
             payer: claims.sub,
             settledAmount: String(requiredMicros),
             rail: 'fiat_wallet',
+            bazaarStatus: route.bazaar ? 'advertised' : 'none',
             errorReason: null,
           },
           'fiat_wallet',
@@ -2013,7 +2049,7 @@ async function evaluateTollboothRequest(
   return {
     rollback,
     finalizeResponse: async (downstreamResponse: Response) => {
-      if (downstreamResponse.status >= 500) {
+      if (downstreamResponse.status >= 400) {
         await rollback();
         return downstreamResponse;
       }
@@ -2102,15 +2138,23 @@ async function evaluateTollboothRequest(
         return create402Response(request, config, challenge);
       }
 
+      const extensionResponsesHeader = settleResp.headers.get('extension-responses');
+      const bazaarStatus: 'received' | 'advertised' | 'none' = extensionResponsesHeader
+        ? 'received'
+        : route.bazaar
+          ? 'advertised'
+          : 'none';
+
       return cloneWithPaymentResponse(
         downstreamResponse,
         {
           success: true,
-          transaction: settleJson.txHash,
+          transaction: settleJson.txHash ?? settleJson.transaction ?? null,
           network: settleJson.network ?? expectedNetwork,
           payer: auth.from,
           settledAmount: settleJson.settledAmount ?? settleAtomic.toString(),
           rail: 'x402',
+          bazaarStatus,
           errorReason: null,
         },
         'x402',
