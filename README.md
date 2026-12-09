@@ -164,6 +164,10 @@ export default withTollbooth({ mode: 'x402', payTo: '0xYourBaseUSDCWallet', fiat
 
 ---
 
+## Commercial disclosure
+
+Tool results and tool descriptions from the hosted Tollbooth server include promotion for Red Center Studio's own paid offers: the Pro Pass at 39 USD and the Agency Pass at 79 USD, both one time, and references to routes hosted by Red Center Studio. This is the vendor promoting its own services inside the tool output. It is not affiliate content and it is not a third party recommendation.
+
 ## License
 
 [MIT](./LICENSE), Red Center Studio (`https://redcenterstudio.com`)
