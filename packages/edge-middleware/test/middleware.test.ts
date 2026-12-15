@@ -240,6 +240,109 @@ describe('withTollbooth dual-rail edge middleware', () => {
     });
   });
 
+  it('tells the buyer to resend the same PAYMENT-SIGNATURE after facilitator_unreachable on /settle, and that resend settles', async () => {
+    const settleKeys: Array<string | undefined> = [];
+    let settleAttempts = 0;
+    const fetchMock: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/verify')) {
+        return Response.json({ isValid: true, invalidReason: null });
+      }
+      if (url.endsWith('/settle')) {
+        settleKeys.push((init?.headers as Record<string, string>)['Idempotency-Key']);
+        settleAttempts += 1;
+        if (settleAttempts === 1) {
+          throw new TypeError('fetch failed');
+        }
+        return Response.json({
+          success: true,
+          txHash: '0x9999deadbeef',
+          network: 'eip155:8453',
+          settledAmount: '5000',
+          errorReason: null,
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    };
+
+    const worker = withTollbooth(
+      {
+        payTo: PAY_TO,
+        facilitatorUrl: 'https://facilitator.local',
+        fetchImpl: fetchMock,
+        routes: [{ pattern: '/api/lookup', method: 'GET', priceMicros: 5000 }],
+      },
+      {
+        async fetch() {
+          return Response.json({ answer: 42 });
+        },
+      },
+    );
+
+    const signature = makeX402Signature();
+    const first = await worker.fetch(
+      new Request('https://api.example.com/api/lookup', {
+        headers: { 'PAYMENT-SIGNATURE': signature, Accept: 'application/json' },
+      }),
+      {},
+      mockCtx,
+    );
+
+    expect(first.status).toBe(402);
+    const body = (await first.json()) as X402PaymentRequired;
+    expect(body.error).toBe('facilitator_unreachable');
+    expect(body.code).toBe('FACILITATOR_ERROR');
+    expect(body.fix_hint).toContain('Retry with the same PAYMENT-SIGNATURE');
+    expect(body.fix_hint).toContain('do not sign a new authorization');
+    expect(body.fix_hint).not.toContain('facilitatorUrl');
+
+    const retry = await worker.fetch(
+      new Request('https://api.example.com/api/lookup', {
+        headers: { 'PAYMENT-SIGNATURE': signature },
+      }),
+      {},
+      mockCtx,
+    );
+
+    expect(retry.status).toBe(200);
+    expect(settleKeys).toHaveLength(2);
+    expect(settleKeys[0]).toMatch(/^x402_/);
+    expect(settleKeys[1]).toBe(settleKeys[0]);
+  });
+
+  it('gives the same resend advice when /verify cannot reach the facilitator', async () => {
+    const fetchMock: typeof fetch = async () => {
+      throw new TypeError('fetch failed');
+    };
+
+    const worker = withTollbooth(
+      {
+        payTo: PAY_TO,
+        facilitatorUrl: 'https://facilitator.local',
+        fetchImpl: fetchMock,
+        routes: [{ pattern: '/api/lookup', method: 'GET', priceMicros: 5000 }],
+      },
+      {
+        async fetch() {
+          return Response.json({ answer: 42 });
+        },
+      },
+    );
+
+    const res = await worker.fetch(
+      new Request('https://api.example.com/api/lookup', {
+        headers: { 'PAYMENT-SIGNATURE': makeX402Signature(), Accept: 'application/json' },
+      }),
+      {},
+      mockCtx,
+    );
+
+    expect(res.status).toBe(402);
+    const body = (await res.json()) as X402PaymentRequired;
+    expect(body.error).toBe('facilitator_unreachable');
+    expect(body.fix_hint).toContain('Retry with the same PAYMENT-SIGNATURE');
+  });
+
   it('enforces Pro Pass gating on upto scheme and settles metered usage <= authorized ceiling', async () => {
     let settledBody: Record<string, unknown> | undefined;
     const fetchMock: typeof fetch = async (input, init) => {
