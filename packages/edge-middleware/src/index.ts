@@ -855,10 +855,15 @@ function resolveErrorGuidance(
         fix_hint:
           'The metered upto scheme requires Tollbooth Pro Pass. Set proPass: true (or switch the route scheme to "exact").',
       };
+    case 'facilitator_unreachable':
+      return {
+        code: 'FACILITATOR_ERROR',
+        fix_hint:
+          'The payment facilitator could not be reached, so this payment may already have settled. Retry with the same PAYMENT-SIGNATURE and do not sign a new authorization: the same signature settles at most once, so a retry cannot charge twice, but a new signature could.',
+      };
     case 'facilitator_verify_http_error':
     case 'facilitator_settlement_failed':
     case 'facilitator_settlement_rejected':
-    case 'facilitator_unreachable':
     case 'fiat_wallet_not_enabled':
     case 'hmac_verifier_not_configured':
     case 'ed25519_verifier_not_configured':
