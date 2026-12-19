@@ -1714,8 +1714,8 @@ async function createTopupCheckoutInternal(
     amountMicros = body.passTier === 'agency' ? 99_000_000 : 29_000_000;
     productName =
       body.passTier === 'agency'
-        ? 'Agent Tollbooth 402 Team Gateway ($99/mo)'
-        : 'Agent Tollbooth 402 Pro Gateway ($29/mo)';
+        ? 'Agent Tollbooth 402 Agency Pass ($79 once)'
+        : 'Agent Tollbooth 402 Pro Pass ($39 once)';
     stripePriceId =
       body.passTier === 'agency'
         ? (env.STRIPE_PRICE_TEAM_MONTHLY || env.STRIPE_PRICE_AGENCY_PASS)
@@ -2101,7 +2101,7 @@ function renderPortalStructuredDataJsonLd(): string {
             name: 'What does the Pro Pass add?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'The hosted Pro Gateway is $29 USD/month (one project) and the Team Gateway is $99 USD/month (multiple projects). Open-source BYO-facilitator middleware and Base Sepolia testnet remain free at 0% fee. Payments always go straight to your own payTo wallet.',
+              text: 'The Pro Pass is $39 USD once (one project) and the Agency Pass is $79 USD once (multiple projects). Open-source BYO-facilitator middleware and Base Sepolia testnet remain free at 0% fee. Payments always go straight to your own payTo wallet.',
             },
           },
           {
@@ -2198,8 +2198,8 @@ function renderLlmsTxt(): string {
     '',
     '## Clearinghouse Pricing',
     '- Free (DIY): $0 USD. Open-source @redcenterstudio/agent-tollbooth-edge middleware, MCP server, CLI validator, Base Sepolia testnet, and Base mainnet through your own facilitator. 0% fee.',
-    '- Hosted Pro Gateway: $29 USD/month (one project). Managed Base mainnet settlement, analytics, and spend guardrails with explicit monthly quota.',
-    '- Hosted Team Gateway: $99 USD/month (multiple projects). Multi-project hosted gateway, team controls, and higher settlement quotas.',
+    '- Pro Pass: $39 USD once (one project). Managed Base mainnet settlement, analytics, and spend guardrails.',
+    '- Agency Pass: $79 USD once (multiple projects). Multi-project hosted gateway, team controls, and higher settlement quotas.',
     '- Payments always go straight to your own payTo wallet in USDC. Red Center Studio never holds third-party merchant funds and takes 0% of payments.',
     '- Done-For-You Builds: From $1,500 USD (single-endpoint x402/MCP paywall or custom Cloudflare Worker + D1 build via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
     '',
@@ -2336,12 +2336,12 @@ function renderClearinghousePortalHtml(
     ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_TOPUP_10)}" rel="noopener noreferrer">Fund Agent Wallet ($10)</a>`
     : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amountUsd:10})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Fund Agent Wallet ($10)</button>`;
 
-  const proAction = !showBuy ? closedNote : liveBuy ? '<a class="btn btn-primary" href="#buy">Pro Gateway &middot; $29/mo</a>' : env.STRIPE_PAYMENT_LINK_PRO_PASS
-    ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_PRO_PASS)}" rel="noopener noreferrer">Pro Gateway &middot; $29/mo</a>`
-    : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passTier:'pro'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Pro Gateway &middot; $29/mo</button>`;
+  const proAction = !showBuy ? closedNote : liveBuy ? '<a class="btn btn-primary" href="#buy">Pro Pass &middot; $39 once</a>' : env.STRIPE_PAYMENT_LINK_PRO_PASS
+    ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_PRO_PASS)}" rel="noopener noreferrer">Pro Pass &middot; $39 once</a>`
+    : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passTier:'pro'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Pro Pass &middot; $39 once</button>`;
 
-  const agencyAction = !showBuy ? '' : liveBuy ? '<a class="btn btn-ghost" href="#buy">Team Gateway &middot; $99/mo</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
-    ? `<a class="btn btn-ghost" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_AGENCY_PASS)}" rel="noopener noreferrer">Team Gateway &middot; $99/mo</a>`
+  const agencyAction = !showBuy ? '' : liveBuy ? '<a class="btn btn-ghost" href="#buy">Agency Pass &middot; $79 once</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
+    ? `<a class="btn btn-ghost" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_AGENCY_PASS)}" rel="noopener noreferrer">Agency Pass &middot; $79 once</a>`
     : '';
 
   return `<!DOCTYPE html>
@@ -2352,12 +2352,12 @@ function renderClearinghousePortalHtml(
   <meta name="theme-color" content="#24181a" />
   <title>Charge AI Agents per Call with x402 | Agent Tollbooth 402</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3CclipPath id='s'%3E%3Ccircle cx='11' cy='11' r='11'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23s)'%3E%3Crect width='22' height='12.5' fill='%23d9622b'/%3E%3Crect y='14.5' width='22' height='2.5' fill='%23d9622b'/%3E%3Crect y='19' width='22' height='2.5' fill='%23a63d14'/%3E%3C/g%3E%3C/svg%3E" />
-  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted gateway tiers from $29/mo." />
+  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted Pro Pass $39 once, Agency Pass $79 once." />
   <link rel="canonical" href="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Red Center Studio" />
   <meta property="og:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
-  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted gateway tiers from $29/mo." />
+  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted Pro Pass $39 once, Agency Pass $79 once." />
   <meta property="og:url" content="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -3213,7 +3213,7 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
             </details>
             <details>
               <summary>What do the hosted gateway tiers add?</summary>
-              <p>Open-source BYO-facilitator middleware is free forever at 0% fee. Hosted gateway plans ($29/mo Pro for one project, $99/mo Team for multiple projects) add managed Base mainnet settlement, analytics, and spend guardrails with explicit monthly quotas. Payments still go straight to your own wallet.</p>
+              <p>Open-source BYO-facilitator middleware is free forever at 0% fee. Hosted passes (Pro Pass $39 once for one project, Agency Pass $79 once for multiple projects) add managed Base mainnet settlement, analytics, and spend guardrails. Payments still go straight to your own wallet.</p>
             </details>
             <details>
               <summary>Is testing free?</summary>
