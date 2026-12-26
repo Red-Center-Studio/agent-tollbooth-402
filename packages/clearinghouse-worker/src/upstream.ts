@@ -134,7 +134,10 @@ export async function callUpstream(
   }
   let json: Record<string, unknown> = {};
   try {
-    json = (await res.json()) as Record<string, unknown>;
+    const parsed: unknown = await res.json();
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      json = parsed as Record<string, unknown>;
+    }
   } catch {
     json = {};
   }

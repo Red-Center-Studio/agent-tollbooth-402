@@ -10,6 +10,7 @@ import {
   renderDefault402HtmlPage,
   signFiatReceipt,
   usdToMicros,
+  usdcEip712Extra,
   type PaymentScheme,
   type RcsReceiptClaims,
   type X402PaymentRequired,
@@ -1321,15 +1322,29 @@ async function issueWalletReceiptInternal(
     }
 
     const winner = await env.DB.prepare(
-      "SELECT metadata_json FROM ledger_entries WHERE idempotency_key = ? AND wallet_id = ? AND rail = 'fiat_wallet' AND entry_type = 'charge' LIMIT 1",
+      "SELECT developer_id, metadata_json FROM ledger_entries WHERE idempotency_key = ? AND wallet_id = ? AND rail = 'fiat_wallet' AND entry_type = 'charge' LIMIT 1",
     )
       .bind(scopedIdemKey, wallet.id)
-      .first<{ metadata_json: string | null }>();
+      .first<{ developer_id: string | null; metadata_json: string | null }>();
     if (winner?.metadata_json) {
+      const cached = JSON.parse(winner.metadata_json) as { claims?: { aud?: string; amt?: number } } & Record<string, unknown>;
+      if (
+        winner.developer_id !== body.developerId ||
+        cached.claims?.aud !== body.audience ||
+        cached.claims?.amt !== body.amountMicros
+      ) {
+        return {
+          status: 409,
+          payload: {
+            error: 'idempotency_conflict',
+            ...resolveClearinghouseGuidance('idempotency_conflict'),
+          },
+        };
+      }
       return {
         status: 200,
         payload: {
-          ...(JSON.parse(winner.metadata_json) as Record<string, unknown>),
+          ...cached,
           idempotentReplay: true,
         },
       };
@@ -2010,7 +2025,7 @@ function buildDemo402Challenge(request: Request): X402PaymentRequired {
         asset: DEFAULT_USDC_BASE_ASSET,
         payTo: DEFAULT_PAY_TO,
         maxTimeoutSeconds: 60,
-        extra: { name: 'USDC', version: '2' },
+        extra: usdcEip712Extra(DEFAULT_NETWORK),
       },
     ],
     extensions: {

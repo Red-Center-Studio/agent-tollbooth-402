@@ -15,6 +15,7 @@ import {
   withTollbooth,
   type X402PaymentSignature,
 } from '@redcenterstudio/agent-tollbooth-edge';
+import { callUpstream } from '../src/upstream.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1191,5 +1192,85 @@ describe('Clearinghouse HTTP endpoints & end-to-end Dual-Rail flows', () => {
         claim: 'glama_claim_cyMUBGX_WjP7q4T153TkuepupDjd91bT',
       });
     }
+  });
+
+  it('demo 402 uses Base mainnet USD Coin EIP-712 domain and callUpstream survives JSON null', async () => {
+    const demoJsonRes = await worker.fetch(
+      new Request('https://tollbooth.redcenterstudio.com/demo/402', {
+        headers: { Accept: 'application/json' },
+      }),
+      env,
+      mockCtx,
+    );
+    expect(demoJsonRes.status).toBe(402);
+    const demoBody = (await demoJsonRes.json()) as { accepts: Array<{ network: string; extra: { name: string; version: string } }> };
+    expect(demoBody.accepts[0]?.network).toBe('eip155:8453');
+    expect(demoBody.accepts[0]?.extra).toEqual({ name: 'USD Coin', version: '2' });
+
+    const up = await callUpstream(
+      { url: 'https://facilitator.example' },
+      'verify',
+      {},
+      async () => new Response('null', { status: 500, headers: { 'Content-Type': 'application/json' } }),
+    );
+    expect(up.ok).toBe(false);
+    expect(up.json).toEqual({});
+  });
+
+  it('rejects concurrent /wallet/issue-receipt idempotency race with mismatched params as 409', async () => {
+    // Simulate two concurrent callers arriving before either inserts the ledger row by forcing
+    // the initial idempotency SELECT to miss while a pre-existing ledger row exists for the same key.
+    await env.DB.prepare(
+      "INSERT INTO ledger_entries (id, idempotency_key, wallet_id, developer_id, route_id, rail, entry_type, gross_micros, fee_bps, platform_fee_micros, developer_net_micros, tx_reference, metadata_json, created_at) VALUES ('led_race_win', 'rcpt:wallet_main:idem_race_conflict', 'wallet_main', 'dev_hybrid', NULL, 'fiat_wallet', 'charge', 10000, 700, 700, 9300, 'rcpt_win', ?, 1700000000)",
+    )
+      .bind(JSON.stringify({ receipt: 'rcs_receipt_win', claims: { aud: 'https://redcenterstudio.com/a', amt: 10000 } }))
+      .run();
+
+    let firstSelectSkipped = false;
+    const origPrepare = env.DB.prepare.bind(env.DB);
+    const racingDb = {
+      ...env.DB,
+      batch: env.DB.batch.bind(env.DB),
+      prepare(sql: string) {
+        const stmt = origPrepare(sql);
+        if (!firstSelectSkipped && sql.includes('SELECT id, developer_id, gross_micros')) {
+          return {
+            ...stmt,
+            bind(...args: unknown[]) {
+              const bound = stmt.bind(...args);
+              return {
+                ...bound,
+                async first() {
+                  firstSelectSkipped = true;
+                  return null;
+                },
+              };
+            },
+          };
+        }
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const res = await worker.fetch(
+      new Request('https://tollbooth.redcenterstudio.com/wallet/issue-receipt', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.CLEARINGHOUSE_API_KEY}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': 'idem_race_conflict',
+        },
+        body: JSON.stringify({
+          walletId: 'wallet_main',
+          developerId: 'dev_pro',
+          audience: 'https://redcenterstudio.com/b',
+          amountMicros: 5000,
+        }),
+      }),
+      { ...env, DB: racingDb },
+      mockCtx,
+    );
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe('idempotency_conflict');
   });
 });
