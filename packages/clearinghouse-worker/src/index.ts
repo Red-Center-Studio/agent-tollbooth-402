@@ -2216,7 +2216,7 @@ function renderLlmsTxt(): string {
     '- Pro Pass: $39 USD once (one project). Hosted Base mainnet settlement, analytics, and spend guardrails, with a monthly settlement allowance.',
     '- Agency Pass: $79 USD once (multiple projects). Hosted Base mainnet settlement for several projects, with a monthly settlement allowance.',
     '- Payments always go straight to your own payTo wallet in USDC. Red Center Studio never holds third-party merchant funds and takes 0% of payments.',
-    '- Done-For-You Builds: From $1,500 USD (single-endpoint x402/MCP paywall or custom Cloudflare Worker + D1 build via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
+    '- Done-For-You Builds: From $499 USD (single-endpoint x402/MCP paywall or custom Cloudflare Worker + D1 build via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
     '',
     '## Directory & Source Links',
     '- GitHub: https://github.com/Red-Center-Studio/agent-tollbooth-402',

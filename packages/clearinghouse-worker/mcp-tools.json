@@ -28,6 +28,74 @@
         "priceMicros",
         "callsPerMonth"
       ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "monthlyGrossMicros": {
+          "type": "integer"
+        },
+        "x402": {
+          "type": "object",
+          "properties": {
+            "grossMicros": {
+              "type": "integer"
+            },
+            "feeBps": {
+              "type": "integer",
+              "enum": [
+                0
+              ]
+            },
+            "platformFeeMicros": {
+              "type": "integer"
+            },
+            "developerNetMicros": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "feeBps",
+            "platformFeeMicros",
+            "developerNetMicros"
+          ]
+        },
+        "passes": {
+          "type": "object",
+          "properties": {
+            "freeDiyUsd": {
+              "type": "integer"
+            },
+            "proPassUsd": {
+              "type": "integer"
+            },
+            "agencyPassUsd": {
+              "type": "integer"
+            },
+            "oneTime": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "freeDiyUsd",
+            "proPassUsd",
+            "agencyPassUsd",
+            "oneTime"
+          ]
+        }
+      },
+      "required": [
+        "monthlyGrossMicros",
+        "x402",
+        "passes"
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -52,6 +120,46 @@
       "required": [
         "walletId"
       ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "walletId": {
+          "type": "string"
+        },
+        "ownerLabel": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "frozen"
+          ]
+        },
+        "balanceMicros": {
+          "type": "integer"
+        },
+        "dailySpendCapMicros": {
+          "type": "integer"
+        },
+        "dailySpentMicros": {
+          "type": "integer"
+        },
+        "remainingDailyCapMicros": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "walletId",
+        "ownerLabel",
+        "status",
+        "balanceMicros",
+        "dailySpendCapMicros",
+        "dailySpentMicros",
+        "remainingDailyCapMicros"
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -108,6 +216,124 @@
         "audience",
         "amountMicros"
       ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "receipt": {
+          "type": "string"
+        },
+        "claims": {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            },
+            "jti": {
+              "type": "string"
+            },
+            "sub": {
+              "type": "string"
+            },
+            "aud": {
+              "type": "string"
+            },
+            "mth": {
+              "type": "string"
+            },
+            "amt": {
+              "type": "integer"
+            },
+            "iat": {
+              "type": "integer"
+            },
+            "exp": {
+              "type": "integer"
+            },
+            "tier": {
+              "type": "string",
+              "enum": [
+                "hybrid",
+                "pro",
+                "agency"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "jti",
+            "sub",
+            "aud",
+            "mth",
+            "amt",
+            "iat",
+            "exp",
+            "tier"
+          ]
+        },
+        "remainingBalanceMicros": {
+          "type": "integer"
+        },
+        "feeBreakdown": {
+          "type": "object",
+          "properties": {
+            "grossMicros": {
+              "type": "integer"
+            },
+            "feeBps": {
+              "type": "integer"
+            },
+            "platformFeeMicros": {
+              "type": "integer"
+            },
+            "developerNetMicros": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "grossMicros",
+            "feeBps",
+            "platformFeeMicros",
+            "developerNetMicros"
+          ]
+        },
+        "idempotentReplay": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "fix_hint": {
+          "type": "string"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "receipt",
+            "claims",
+            "remainingBalanceMicros",
+            "feeBreakdown"
+          ]
+        },
+        {
+          "required": [
+            "error",
+            "code",
+            "fix_hint"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -142,6 +368,25 @@
         "paymentPayload",
         "paymentRequirements"
       ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "isValid": {
+          "type": "boolean"
+        },
+        "invalidReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "isValid",
+        "invalidReason"
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -180,6 +425,75 @@
           "description": "One-time pass: pro ($39, one project) or agency ($79, multiple projects) for hosted Base mainnet settlement."
         }
       }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "checkoutUrl": {
+          "type": "string"
+        },
+        "paymentLinkUrl": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "amountMicros": {
+          "type": "integer"
+        },
+        "amountUsd": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "wallet_topup",
+            "tier_upgrade"
+          ]
+        },
+        "productName": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "stripe",
+            "payment_link",
+            "sandbox"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "fix_hint": {
+          "type": "string"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "checkoutUrl",
+            "amountMicros",
+            "amountUsd",
+            "kind",
+            "mode"
+          ]
+        },
+        {
+          "required": [
+            "error",
+            "code",
+            "fix_hint"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -213,6 +527,54 @@
           "description": "Daily spend cap in USD. Default 25."
         }
       }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "walletId": {
+          "type": "string"
+        },
+        "walletKey": {
+          "type": "string"
+        },
+        "balanceMicros": {
+          "type": "integer"
+        },
+        "dailySpendCapMicros": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "fix_hint": {
+          "type": "string"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "walletId",
+            "walletKey",
+            "balanceMicros",
+            "dailySpendCapMicros",
+            "note"
+          ]
+        },
+        {
+          "required": [
+            "error",
+            "code",
+            "fix_hint"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -244,6 +606,93 @@
           "description": "Entries to return. Default 25."
         }
       }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "walletId": {
+          "type": "string"
+        },
+        "developerId": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rail": {
+                "type": "string",
+                "enum": [
+                  "fiat_wallet",
+                  "x402"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "topup",
+                  "charge",
+                  "settlement",
+                  "refund",
+                  "payout"
+                ]
+              },
+              "grossMicros": {
+                "type": "integer"
+              },
+              "feeBps": {
+                "type": "integer"
+              },
+              "platformFeeMicros": {
+                "type": "integer"
+              },
+              "developerNetMicros": {
+                "type": "integer"
+              },
+              "reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "rail",
+              "type",
+              "grossMicros",
+              "feeBps",
+              "platformFeeMicros",
+              "developerNetMicros",
+              "reference",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "walletId"
+          ]
+        },
+        {
+          "required": [
+            "developerId"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -268,6 +717,51 @@
       "required": [
         "developerId"
       ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "developerId": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "free",
+            "pro",
+            "agency"
+          ]
+        },
+        "hostedMainnetSettlement": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "fix_hint": {
+          "type": "string"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "developerId",
+            "tier",
+            "hostedMainnetSettlement"
+          ]
+        },
+        {
+          "required": [
+            "error",
+            "code",
+            "fix_hint"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   }
 ]
