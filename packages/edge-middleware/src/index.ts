@@ -365,6 +365,16 @@ export function microsToUsdString(micros: number): string {
 }
 
 /**
+ * USDC atomic units (6 decimals) as people write them: "10000" is "0.01". Anything that is not a whole number is shown as it came.
+ */
+function usdcFromAtomic(atomic: string): string {
+  if (!/^\d+$/.test(atomic)) return atomic;
+  const digits = atomic.replace(/^0+(?=\d)/, '').padStart(7, '0');
+  const part = digits.slice(-6).replace(/0+$/, '');
+  return part ? `${digits.slice(0, -6)}.${part}` : digits.slice(0, -6);
+}
+
+/**
  * Convert USD microdollars to 6-decimal USDC atomic units (1 microdollar === 1 USDC atomic unit).
  */
 export function usdMicrosToUsdcAtomic(micros: number): string {
@@ -1286,7 +1296,7 @@ export function renderDefault402HtmlPage(
         </div>
         <div class="fact-wide">
           <div class="label">x402 Settlement Destination</div>
-          <div class="val">${escapeHtml(network)} &middot; ${escapeHtml(amountAtomic)} USDC &middot; payTo <code>${escapeHtml(payTo)}</code></div>
+          <div class="val">${escapeHtml(network)} &middot; ${escapeHtml(usdcFromAtomic(amountAtomic))} USDC &middot; payTo <code>${escapeHtml(payTo)}</code></div>
         </div>
       </div>
       <div class="rails${hasFiat ? '' : ' one'}">${hasFiat ? `

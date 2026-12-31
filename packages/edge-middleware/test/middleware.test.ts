@@ -848,6 +848,9 @@ describe('withTollbooth dual-rail edge middleware', () => {
     expect(html).toContain('#fffcf8');
     expect(html).toContain('#2a1a16');
     expect(html).toContain('402 Payment Required');
+    // The amount is written in USDC, not in atomic units.
+    expect(html).toContain('0.01 USDC &middot; payTo');
+    expect(html).not.toContain('10000 USDC');
     expect(html).toContain('Pay with Crypto (x402 V2)');
     expect(html).not.toContain('Simulate');
     expect(html).not.toContain('Fiat Agent Wallet');
@@ -1057,5 +1060,17 @@ describe('withTollbooth dual-rail edge middleware', () => {
       }),
     );
     expect(res2.status).toBe(200);
+  });
+
+  it.each([
+    [2_500_000, '2.5'],
+    [1_000_000, '1'],
+    [10_000_000, '10'],
+    [1, '0.000001'],
+  ])('the browser card writes %i atomic units as %s USDC', async (priceMicros, usdc) => {
+    const worker = withTollbooth({ payTo: PAY_TO, mode: 'x402', routes: [{ pattern: '/api/data', method: 'GET', priceMicros }] }, async () => new Response('ok'));
+    const res = await worker.fetch(new Request('https://api.example.com/api/data', { headers: { Accept: 'text/html' } }));
+    expect(res.status).toBe(402);
+    expect(await res.text()).toContain(`; ${usdc} USDC &middot; payTo`);
   });
 });

@@ -49,8 +49,6 @@ export default withTollbooth({ priceUsd: 0.01, mode: "x402", payTo: "0xYourBaseU
 
 Live clearinghouse portal & MCP endpoint: `https://tollbooth.redcenterstudio.com` ([/pay](https://tollbooth.redcenterstudio.com/pay) · [/demo/402](https://tollbooth.redcenterstudio.com/demo/402))
 
-- [Setup Walkthrough Video (MP4)](./assets/screenshots/setup-walkthrough.mp4): copying the install command, running the live `402` check, and inspecting the browser checkout card.
-
 ![Clearinghouse Setup & 4-Tier Portal](./assets/screenshots/clearinghouse-portal.png)
 
 | HTTP 402 Browser Checkout Card | Mobile Responsive Layout (`390px`) |
@@ -133,13 +131,7 @@ npm install @redcenterstudio/agent-tollbooth-edge
 
 - `POST /developer/register` creates a developer account and returns a developer key (`rcs_dk_...`), shown once. Send your Base wallet as `payoutAddress`. `POST /wallet/register` creates an empty prepaid agent wallet (`rcs_wk_...`); prepaid wallets pay Red Center Studio's own routes only, not other developers. Only SHA-256 hashes of keys are stored; `POST /keys/rotate` replaces a key.
 - A wallet key can read only its own balance and ledger, and can only request receipts that spend from its own wallet.
-- Receipts for Red Center Studio routes are signed with Ed25519. They are verified with the public key at `https://tollbooth.redcenterstudio.com/.well-known/tollbooth-jwks.json` and never hold a secret that could mint receipts:
-
-```ts
-import { fetchTollboothPublicKey, withTollbooth } from '@redcenterstudio/agent-tollbooth-edge';
-const ed25519PublicKey = await fetchTollboothPublicKey(); // cache this
-export default withTollbooth({ mode: 'x402', payTo: '0xYourBaseUSDCWallet', fiatWallet: { ed25519PublicKey } }, handler);
-```
+- Receipts for Red Center Studio routes are signed with Ed25519. They are verified with the public key at `https://tollbooth.redcenterstudio.com/.well-known/tollbooth-jwks.json` and never hold a secret that could mint receipts. Routes of other developers are paid with x402 only.
 
 ## x402 settlement
 
@@ -153,8 +145,8 @@ export default withTollbooth({ mode: 'x402', payTo: '0xYourBaseUSDCWallet', fiat
 
 | Error Code | Meaning | Fix (`fix_hint`) |
 | :--- | :--- | :--- |
-| **`MISSING_PAYMENT`** | Request had neither `PAYMENT-SIGNATURE` nor `Bearer rcs_receipt_...`. | Attach an x402 V2 `PAYMENT-SIGNATURE` header, a Rail B receipt, or use `createSandboxReceipt()` in `mode: "sandbox"`. |
-| **`INSUFFICIENT_FUNDS`** | Payment authorization or wallet balance is below `priceMicros`. | Authorize at least `priceMicros` atomic units or top up the agent wallet balance. |
+| **`MISSING_PAYMENT`** | Request had neither `PAYMENT-SIGNATURE` nor `Bearer rcs_receipt_...`. | Attach an x402 V2 `PAYMENT-SIGNATURE` header, a Rail B receipt (Red Center Studio routes only), or use `createSandboxReceipt()` in `mode: "sandbox"`. |
+| **`INSUFFICIENT_FUNDS`** | Payment authorization or wallet balance is below `priceMicros`. | Authorize at least `priceMicros` atomic units. Prepaid wallet balances pay Red Center Studio's own routes only. |
 | **`RECEIPT_EXPIRED`** | `exp` / `iat` / `validBefore` fell outside the `+/-30s` clock-skew window. | Re-sign a fresh receipt or x402 authorization using synchronized UTC seconds. |
 | **`NONCE_REPLAYED`** | The receipt `jti` or x402 `nonce` was already consumed in `used_nonces`. | Generate a new unique `crypto.randomUUID()` nonce/receipt for every new paid request. |
 | **`INVALID_SIGNATURE`** | Web Crypto HMAC/Ed25519 verification failed, or `aud` / `payTo` / `network` mismatched. | Confirm `RECEIPT_SIGNING_SECRET`, `ed25519PublicKey`, `payTo`, and target URL match. |

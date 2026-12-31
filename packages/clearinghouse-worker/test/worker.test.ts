@@ -1107,7 +1107,8 @@ describe('Clearinghouse HTTP endpoints & end-to-end Dual-Rail flows', () => {
     expect(portalHtml).toContain('SoftwareApplication');
     expect(portalHtml).toContain('FAQPage');
     expect(portalHtml).toContain('rel="canonical"');
-    expect(portalHtml).toContain('property="og:image"');
+    expect(portalHtml).toMatch(/property="og:image" content="[^"]*\/assets\/screenshots\/share-card\.png"/);
+    expect(portalHtml).toMatch(/name="twitter:image" content="[^"]*\/assets\/screenshots\/share-card\.png"/);
 
     const llmsRes = await worker.fetch(
       new Request('https://tollbooth.redcenterstudio.com/llms.txt'),

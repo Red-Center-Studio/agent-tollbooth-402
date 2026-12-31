@@ -2389,11 +2389,15 @@ function renderClearinghousePortalHtml(
   <meta property="og:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
   <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, ${showBuy ? 'hosted passes from $39 once.' : 'hosted passes open soon, planned from $39 once.'}" />
   <meta property="og:url" content="https://tollbooth.redcenterstudio.com/" />
-  <meta property="og:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/share-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="The Agent Tollbooth 402 home page: Charge AI agents per call with HTTP 402 and x402." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
   <meta name="twitter:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. ${showBuy ? 'Free DIY setup, go live on Base with a $39 Pro Pass.' : 'Free DIY setup. The hosted Pro Pass opens soon, planned at $39 once.'}" />
-  <meta name="twitter:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/share-card.png" />
+  <meta name="twitter:image:alt" content="The Agent Tollbooth 402 home page: Charge AI agents per call with HTTP 402 and x402." />
   <script type="application/ld+json">${renderPortalStructuredDataJsonLd(showBuy)}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
