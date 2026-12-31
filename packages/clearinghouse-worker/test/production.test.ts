@@ -449,6 +449,33 @@ describe('Production mode: self-serve accounts, scoped keys and Ed25519 receipts
     expect(broken.status).toBe(400);
   });
 
+  it('says the passes open soon while sales are closed, and offers them only when open', async () => {
+    const closedEnv: Env = { ...env, STRIPE_SECRET_KEY: 'sk_test_example_not_real_0000' };
+    const read = async (path: string, e: Env) => (await worker.fetch(new Request(`${BASE}${path}`), e, ctx)).text();
+    const offers = (html: string): Array<{ name: string; priceSpecification?: { minPrice: string } }> =>
+      JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!)['@graph'].find(
+        (n: { offers?: unknown }) => n.offers,
+      ).offers;
+
+    const closed = await read('/', closedEnv);
+    expect(closed).not.toMatch(/Buy a Pro Pass|passes from \$39|go live on Base with a \$39/i);
+    expect(closed).toContain('hosted passes open soon, planned from $39 once.');
+    expect(offers(closed).map((o) => o.name)).toEqual(['Free (DIY)', 'Done-For-You Setup']);
+    expect(offers(closed)[1]!.priceSpecification!.minPrice).toBe('499');
+    expect(await read('/llms.txt', closedEnv)).toContain('open soon and are not on sale yet');
+    expect(await read('/.well-known/mcp.json', closedEnv)).toContain('Passes open soon and are not on sale yet.');
+    // The form is only drawn while sales are open, so nothing may point to it before then.
+    expect(closed).not.toContain('form below');
+
+    const openEnv: Env = { ...closedEnv, PAID_SALES_OPEN: 'true' };
+    const open = await read('/', openEnv);
+    expect(open).toContain('Buy a Pro Pass');
+    expect(offers(open)).toHaveLength(4);
+    expect(open).toContain('step 1 of the form below');
+    expect(await read('/llms.txt', openEnv)).not.toContain('open soon');
+    expect(await read('/.well-known/mcp.json', openEnv)).not.toContain('open soon');
+  });
+
   it('keeps checkout closed until sales open, then only for accounts that exist, with metadata', async () => {
     const withStripe: Env = { ...env, STRIPE_SECRET_KEY: 'sk_test_example_not_real_0000' };
     const { walletId } = (await (await worker.fetch(post('/wallet/register', {}), withStripe, ctx)).json()) as { walletId: string };

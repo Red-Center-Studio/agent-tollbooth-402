@@ -110,4 +110,4 @@ Run TypeScript validation (`npm.cmd run typecheck`) and `/test-agent` (`npm.cmd 
 
 The default path pays the developer's own `payTo` wallet in USDC. Red Center Studio never holds the money and takes 0% of payments. Test free on Base Sepolia (`eip155:84532`) first.
 
-To settle on Base mainnet (`eip155:8453`), either run your own facilitator, or buy a Pro Pass ($39 USD once, one project; Agency Pass $79 for multiple projects) for hosted mainnet settlement through tollbooth.redcenterstudio.com. The pass unlocks on the developer account whose `payoutAddress` equals your `payTo` address, so register with POST /developer/register using that wallet as the payout address.
+To settle on Base mainnet (`eip155:8453`), run your own facilitator. Hosted mainnet settlement through tollbooth.redcenterstudio.com needs a pass, and the passes open soon and are not on sale yet (planned: Pro Pass $39 USD once, one project; Agency Pass $79 for multiple projects). A pass unlocks on the developer account whose `payoutAddress` equals your `payTo` address, so register with POST /developer/register using that wallet as the payout address.

@@ -1699,6 +1699,11 @@ function paidSalesOpen(env: Env): boolean {
   return env.PAID_SALES_OPEN === 'true';
 }
 
+/** Passes are offered only when a purchase can be delivered: sales are open, or this is a sandbox with no Stripe key. */
+function passesOnSale(env: Env): boolean {
+  return paidSalesOpen(env) || (!hasRealStripeKey(env) && !env.STRIPE_PAYMENT_LINK_TOPUP_10);
+}
+
 async function createTopupCheckoutInternal(
   body: TopupCheckoutBody,
   env: Env,
@@ -2039,7 +2044,7 @@ function buildDemo402Challenge(request: Request): X402PaymentRequired {
   };
 }
 
-function renderPortalStructuredDataJsonLd(): string {
+function renderPortalStructuredDataJsonLd(passesOpen: boolean): string {
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -2080,23 +2085,16 @@ function renderPortalStructuredDataJsonLd(): string {
             price: '0',
             priceCurrency: 'USD',
           },
-          {
-            '@type': 'Offer',
-            name: 'Tollbooth Pro Pass',
-            price: '39',
-            priceCurrency: 'USD',
-          },
-          {
-            '@type': 'Offer',
-            name: 'Agency Pass',
-            price: '79',
-            priceCurrency: 'USD',
-          },
+          ...(passesOpen
+            ? [
+                { '@type': 'Offer', name: 'Tollbooth Pro Pass', price: '39', priceCurrency: 'USD' },
+                { '@type': 'Offer', name: 'Agency Pass', price: '79', priceCurrency: 'USD' },
+              ]
+            : []),
           {
             '@type': 'Offer',
             name: 'Done-For-You Setup',
-            price: '499',
-            priceCurrency: 'USD',
+            priceSpecification: { '@type': 'PriceSpecification', minPrice: '499', priceCurrency: 'USD' },
           },
         ],
       },
@@ -2116,7 +2114,10 @@ function renderPortalStructuredDataJsonLd(): string {
             name: 'What does the Pro Pass add?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'The Pro Pass is $39 USD once (one project) and the Agency Pass is $79 USD once (multiple projects). Both add hosted Base mainnet settlement. Open-source BYO-facilitator middleware and Base Sepolia testnet remain free at 0% fee. Payments always go straight to your own payTo wallet.',
+              text: (passesOpen
+                ? 'The Pro Pass is $39 USD once (one project) and the Agency Pass is $79 USD once (multiple projects). Both add hosted Base mainnet settlement.'
+                : 'The passes open soon and are not on sale yet. The planned prices are $39 USD once for the Pro Pass (one project) and $79 USD once for the Agency Pass (multiple projects). Both will add hosted Base mainnet settlement.') +
+                ' Open-source BYO-facilitator middleware and Base Sepolia testnet remain free at 0% fee. Payments always go straight to your own payTo wallet.',
             },
           },
           {
@@ -2158,8 +2159,19 @@ function renderPortalStructuredDataJsonLd(): string {
   return JSON.stringify(graph).replace(/</g, '\\u003c');
 }
 
-function renderLlmsTxt(): string {
-  const toolLines = MCP_TOOLS.map((t) => `- \`${t.name}\`: ${t.description}`).join('\n');
+/** The tool list as served: while the passes are not on sale, the checkout tool says so. */
+function servedTools(env: Env): typeof MCP_TOOLS {
+  if (passesOnSale(env)) return MCP_TOOLS;
+  return MCP_TOOLS.map((t) =>
+    t.name === 'tollbooth_create_topup_checkout'
+      ? { ...t, description: `${t.description} Passes open soon and are not on sale yet.` }
+      : t,
+  ) as typeof MCP_TOOLS;
+}
+
+function renderLlmsTxt(env: Env): string {
+  const passesOpen = passesOnSale(env);
+  const toolLines = servedTools(env).map((t) => `- \`${t.name}\`: ${t.description}`).join('\n');
   return [
     '# Agent Tollbooth 402',
     '',
@@ -2209,12 +2221,16 @@ function renderLlmsTxt(): string {
     '',
     '## x402 Settlement',
     '- /verify recovers the EIP-712 TransferWithAuthorization signer and checks it is the payer, plus USDC asset, network, recipient, amount, expiry and replay.',
-    '- /settle submits the transfer through an on-chain facilitator: x402.org for Base Sepolia (eip155:84532), free. Hosted Base mainnet (eip155:8453) needs a Pro or Agency Pass; without one, settle mainnet through your own facilitator. A settlement that cannot run is refused, never faked.',
+    '- /settle submits the transfer through an on-chain facilitator: x402.org for Base Sepolia (eip155:84532), free. Hosted Base mainnet (eip155:8453) needs a Pro or Agency Pass; without one, settle mainnet through your own facilitator. A settlement that cannot run is refused, never faked.' +
+      (passesOpen ? '' : ' The passes open soon and are not on sale yet.'),
     '',
     '## Clearinghouse Pricing',
     '- Free (DIY): $0 USD. Open-source @redcenterstudio/agent-tollbooth-edge middleware, MCP server, CLI validator, Base Sepolia testnet, and Base mainnet through your own facilitator. 0% fee.',
-    '- Pro Pass: $39 USD once (one project). Hosted Base mainnet settlement, analytics, and spend guardrails, with a monthly settlement allowance.',
-    '- Agency Pass: $79 USD once (multiple projects). Hosted Base mainnet settlement for several projects, with a monthly settlement allowance.',
+    ...(passesOpen
+      ? []
+      : ['- The Pro Pass and Agency Pass open soon and are not on sale yet. The prices below are the planned prices.']),
+    `- Pro Pass: ${passesOpen ? '' : 'planned at '}$39 USD once (one project). Hosted Base mainnet settlement, analytics, and spend guardrails, with a monthly settlement allowance.`,
+    `- Agency Pass: ${passesOpen ? '' : 'planned at '}$79 USD once (multiple projects). Hosted Base mainnet settlement for several projects, with a monthly settlement allowance.`,
     '- Payments always go straight to your own payTo wallet in USDC. Red Center Studio never holds third-party merchant funds and takes 0% of payments.',
     '- Done-For-You Builds: From $499 USD (single-endpoint x402/MCP paywall or custom Cloudflare Worker + D1 build via https://redcenterstudio.com/services/ai-tollbooth-setup/)',
     '',
@@ -2224,7 +2240,7 @@ function renderLlmsTxt(): string {
   ].join('\n');
 }
 
-function renderWellKnownMcpManifest(): Record<string, unknown> {
+function renderWellKnownMcpManifest(env: Env): Record<string, unknown> {
   return {
     $schema: 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json',
     name: 'io.github.Red-Center-Studio/agent-tollbooth-402',
@@ -2237,7 +2253,7 @@ function renderWellKnownMcpManifest(): Record<string, unknown> {
     transport: 'streamable-http',
     documentation: 'https://tollbooth.redcenterstudio.com/llms.txt',
     repository: 'https://github.com/Red-Center-Studio/agent-tollbooth-402',
-    tools: MCP_TOOLS,
+    tools: servedTools(env),
   };
 }
 
@@ -2249,7 +2265,7 @@ function renderRobotsTxt(): string {
 const INDEXNOW_KEY = 'bb248c92ca11417d89331a559758f87f';
 
 /** Date the public pages last changed; bump with each release that changes /, /pay or llms.txt. */
-const SITE_LASTMOD = '2026-11-26';
+const SITE_LASTMOD = '2026-12-31';
 
 function renderSitemapXml(): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -2309,8 +2325,7 @@ function renderClearinghousePortalHtml(
   env: Env,
   notice: { tone: 'ok' | 'info'; text: string } | null = null,
 ): string {
-  // Buy buttons show only when a purchase can be delivered: sales are open, or this is a sandbox with no Stripe key.
-  const showBuy = paidSalesOpen(env) || (!hasRealStripeKey(env) && !env.STRIPE_PAYMENT_LINK_TOPUP_10);
+  const showBuy = passesOnSale(env);
   const closedNote = '<span class="btn btn-ghost" aria-disabled="true">Opens soon</span>';
   // With sales open and a real Stripe key, the buttons lead to the account form, which starts a Checkout Session
   // that carries the wallet or developer id, so every payment can be credited.
@@ -2355,7 +2370,7 @@ function renderClearinghousePortalHtml(
     ? `<a class="btn btn-primary" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_PRO_PASS)}" rel="noopener noreferrer">Pro Pass &middot; $39 once</a>`
     : `<button class="btn btn-primary" type="button" onclick="if(this.disabled)return;var b=this;b.disabled=true;fetch('/wallet/topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passTier:'pro'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.checkoutUrl)location.href=d.checkoutUrl;else b.disabled=false;}).catch(function(){b.disabled=false;})">Pro Pass &middot; $39 once</button>`;
 
-  const agencyAction = !showBuy ? '' : liveBuy ? '<a class="btn btn-ghost" href="#buy">Agency Pass &middot; $79 once</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
+  const agencyAction = !showBuy ? closedNote : liveBuy ? '<a class="btn btn-ghost" href="#buy">Agency Pass &middot; $79 once</a>' : env.STRIPE_PAYMENT_LINK_AGENCY_PASS
     ? `<a class="btn btn-ghost" href="${escapeHtmlAttr(env.STRIPE_PAYMENT_LINK_AGENCY_PASS)}" rel="noopener noreferrer">Agency Pass &middot; $79 once</a>`
     : '';
 
@@ -2367,19 +2382,19 @@ function renderClearinghousePortalHtml(
   <meta name="theme-color" content="#24181a" />
   <title>Charge AI Agents per Call with x402 | Agent Tollbooth 402</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3CclipPath id='s'%3E%3Ccircle cx='11' cy='11' r='11'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23s)'%3E%3Crect width='22' height='12.5' fill='%23d9622b'/%3E%3Crect y='14.5' width='22' height='2.5' fill='%23d9622b'/%3E%3Crect y='19' width='22' height='2.5' fill='%23a63d14'/%3E%3C/g%3E%3C/svg%3E" />
-  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted passes from $39 once." />
+  <meta name="description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, ${showBuy ? 'hosted passes from $39 once.' : 'hosted passes open soon, planned from $39 once.'}" />
   <link rel="canonical" href="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Red Center Studio" />
   <meta property="og:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
-  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, hosted passes from $39 once." />
+  <meta property="og:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free open-source BYO-facilitator middleware, ${showBuy ? 'hosted passes from $39 once.' : 'hosted passes open soon, planned from $39 once.'}" />
   <meta property="og:url" content="https://tollbooth.redcenterstudio.com/" />
   <meta property="og:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Agent Tollbooth 402: Charge AI Agents with HTTP 402 and x402" />
-  <meta name="twitter:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. Free DIY setup, go live on Base with a $39 Pro Pass." />
+  <meta name="twitter:description" content="Charge AI agents per call with HTTP 402 and x402. USDC goes straight to your own wallet at 0% fee. ${showBuy ? 'Free DIY setup, go live on Base with a $39 Pro Pass.' : 'Free DIY setup. The hosted Pro Pass opens soon, planned at $39 once.'}" />
   <meta name="twitter:image" content="https://raw.githubusercontent.com/Red-Center-Studio/agent-tollbooth-402/main/assets/screenshots/clearinghouse-portal.png" />
-  <script type="application/ld+json">${renderPortalStructuredDataJsonLd()}</script>
+  <script type="application/ld+json">${renderPortalStructuredDataJsonLd(showBuy)}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" />
@@ -2893,7 +2908,7 @@ function renderClearinghousePortalHtml(
         </div>
         <dl class="facts">
           <div><dt class="label">Free tier</dt><dd>$0 USD &middot; 0% fee (x402)</dd></div>
-          <div><dt class="label">Go live</dt><dd>Pro Pass $39 once</dd></div>
+          <div><dt class="label">Go live</dt><dd>${showBuy ? 'Pro Pass $39 once' : 'Pro Pass opens soon, planned $39 once'}</dd></div>
           <div><dt class="label">Payouts</dt><dd>USDC to your wallet</dd></div>
         </dl>
         <figure class="proof">
@@ -2961,8 +2976,8 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
       <div class="wrap">
         <div class="sec-head">
           <span class="label">Prices and clearinghouse tiers</span>
-          <h2>Free to build and test. One small pass to go live.</h2>
-          <p class="lede">Agents pay your own Base wallet in USDC. Red Center Studio never holds your money and takes 0% of payments. The Pro Pass only pays for hosted Base mainnet settlement.</p>
+          <h2>Free to build and test. ${showBuy ? 'One small pass to go live.' : 'Hosted passes open soon.'}</h2>
+          <p class="lede">Agents pay your own Base wallet in USDC. Red Center Studio never holds your money and takes 0% of payments. ${showBuy ? 'The Pro Pass only pays for hosted Base mainnet settlement.' : 'The passes open soon and only pay for hosted Base mainnet settlement. The pass prices shown are the planned prices.'}</p>
         </div>
 
         <div class="table-wrap">
@@ -2986,13 +3001,13 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
                 <td><strong>Tollbooth Pro Pass</strong></td>
                 <td>Hosted Base mainnet settlement through tollbooth.redcenterstudio.com, with no Coinbase developer account, keys or facilitator server of your own. Up to 10,000 settlements a month. Earnings history. One project</td>
                 <td>0% fee</td>
-                <td>$39 USD once</td>
+                <td>${showBuy ? '$39 USD once' : 'Opens soon. Planned $39 USD once'}</td>
               </tr>
               <tr>
                 <td><strong>Agency Pass</strong></td>
                 <td>The same as Pro for multiple projects and client sites</td>
                 <td>0% fee</td>
-                <td>$79 USD once</td>
+                <td>${showBuy ? '$79 USD once' : 'Opens soon. Planned $79 USD once'}</td>
               </tr>
               <tr>
                 <td><strong>Done for you</strong></td>
@@ -3024,10 +3039,9 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
           <article class="card wd-pick">
             <div class="card-top-row">
               <span class="label">Tier 2 &middot; Go live</span>
-              <span class="pop-pill">Most popular</span>
             </div>
             <h3>Tollbooth Pro Pass</h3>
-            <div class="price">$39 once &middot; 0% fee</div>
+            <div class="price">${showBuy ? '' : 'Planned '}$39 once &middot; 0% fee</div>
             <p>Hosted Base mainnet settlement for one project. Payments still go straight to your wallet.</p>
             <ul class="tier-list">
               <li>No Coinbase account or facilitator server</li>
@@ -3044,7 +3058,7 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
           <article class="card">
             <span class="label">Tier 3 &middot; Multiple projects</span>
             <h3>Agency Pass</h3>
-            <div class="price">$79 once &middot; 0% fee</div>
+            <div class="price">${showBuy ? '' : 'Planned '}$79 once &middot; 0% fee</div>
             <p>The same as Pro, for multiple projects and client sites.</p>
             <ul class="tier-list">
               <li>Hosted Base mainnet settlement, up to 10,000 payments a month</li>
@@ -3080,10 +3094,10 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
           <span class="label">DIY setup in 4 steps</span>
           <h3 style="margin-top:6px">From nothing to live payments.</h3>
           <ol class="tier-list" style="padding-left:0">
-            <li><strong>Register.</strong> Create a developer account with your Base wallet as the payout address: <code>POST /developer/register</code>, or step 1 of the form below. Fix a wrong wallet later with <code>POST /developer/payout</code>.</li>
+            <li><strong>Register.</strong> Create a developer account with your Base wallet as the payout address: <code>POST /developer/register</code>${liveBuy ? ', or step 1 of the form below' : ''}. Fix a wrong wallet later with <code>POST /developer/payout</code>.</li>
             <li><strong>Install.</strong> Run <code>/install-tollbooth</code> in Claude Code, or add the middleware by hand, with <code>payTo</code> set to that wallet.</li>
             <li><strong>Test free.</strong> Run <code>/test-agent</code> and settle on Base Sepolia. It costs nothing.</li>
-            <li><strong>Go live.</strong> Buy a Pro Pass to settle on Base mainnet through the hosted facilitator.</li>
+            <li><strong>Go live.</strong> ${showBuy ? 'Buy a Pro Pass to settle on Base mainnet through the hosted facilitator.' : 'Settle on Base mainnet through your own facilitator today. Hosted settlement with a Pro Pass opens soon.'}</li>
           </ol>
         </div>
       </div>
@@ -3179,7 +3193,7 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
               <tr>
                 <td>MCP Tool</td>
                 <td><code>tollbooth_create_topup_checkout</code></td>
-                <td>Create a Stripe Checkout / Payment Link URL for wallet top-ups (studio routes only) or Pro/Agency Passes.</td>
+                <td>Create a Stripe Checkout / Payment Link URL for wallet top-ups (studio routes only) or Pro/Agency Passes.${showBuy ? '' : ' Passes open soon.'}</td>
               </tr>
               <tr>
                 <td>MCP Tool</td>
@@ -3228,7 +3242,7 @@ $ /plugin install agent-tollbooth-402@agent-tollbooth-402
             </details>
             <details>
               <summary>What do the passes add?</summary>
-              <p>Open-source BYO-facilitator middleware is free forever at 0% fee. The Pro Pass ($39 once, one project) and the Agency Pass ($79 once, multiple projects) add hosted Base mainnet settlement, analytics, and spend guardrails, with a monthly settlement allowance. Payments still go straight to your own wallet.</p>
+              <p>Open-source BYO-facilitator middleware is free forever at 0% fee. ${showBuy ? 'The Pro Pass ($39 once, one project) and the Agency Pass ($79 once, multiple projects) add' : 'The passes open soon and are not on sale yet. The Pro Pass (planned $39 once, one project) and the Agency Pass (planned $79 once, multiple projects) will add'} hosted Base mainnet settlement, analytics, and spend guardrails, with a monthly settlement allowance. Payments still go straight to your own wallet.</p>
             </details>
             <details>
               <summary>Is testing free?</summary>
@@ -3617,7 +3631,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
   }
 
   if (rpc.method === 'tools/list') {
-    return jsonRpcOk(rpc.id, { tools: MCP_TOOLS });
+    return jsonRpcOk(rpc.id, { tools: servedTools(env) });
   }
 
   if (rpc.method === 'resources/list') {
@@ -3665,7 +3679,8 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
           proPassUsd: 39,
           agencyPassUsd: 79,
           oneTime: true,
-          note: 'x402 USDC goes straight to your payTo wallet with 0% Red Center fee. The Pro Pass ($39 once, one project) and Agency Pass ($79 once) pay for hosted Base mainnet settlement, not a share of your earnings. Base Sepolia testing is free.',
+          note: 'x402 USDC goes straight to your payTo wallet with 0% Red Center fee. The Pro Pass ($39 once, one project) and Agency Pass ($79 once) pay for hosted Base mainnet settlement, not a share of your earnings. Base Sepolia testing is free.' +
+            (passesOnSale(env) ? '' : ' The passes open soon and are not on sale yet: these are the planned prices.'),
         },
       };
       return jsonRpcOk(rpc.id, {
@@ -3845,7 +3860,7 @@ async function handleRequest(request: Request, env: Env, _ctx: ExecutionContext)
 
       if (request.method === 'GET' && url.pathname === '/llms.txt') {
         return withCors(
-          new Response(renderLlmsTxt(), {
+          new Response(renderLlmsTxt(env), {
             status: 200,
             headers: {
               'Content-Type': 'text/plain; charset=utf-8',
@@ -3856,7 +3871,7 @@ async function handleRequest(request: Request, env: Env, _ctx: ExecutionContext)
       }
 
       if (request.method === 'GET' && url.pathname === '/.well-known/mcp.json') {
-        return jsonWithCors(renderWellKnownMcpManifest());
+        return jsonWithCors(renderWellKnownMcpManifest(env));
       }
 
       if (

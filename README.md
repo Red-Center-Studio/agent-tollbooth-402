@@ -85,8 +85,8 @@ flowchart LR
 | Tier | Price | Fee on your payments | What You Get |
 | :--- | :--- | :--- | :--- |
 | **Free (DIY)** | **`$0`** | **`0%`** | The connector (MCP server), plugin and skills (`/install-tollbooth`, `/scan-routes`, `/test-agent`), edge middleware, hosted settlement on Base Sepolia testnet (`eip155:84532`), and Base mainnet through your own facilitator. |
-| **Tollbooth Pro Pass** | **`$39`** one-time, one project | **`0%`** | Hosted Base mainnet (`eip155:8453`) settlement through `tollbooth.redcenterstudio.com`: no Coinbase developer account, keys or facilitator server of your own. Up to 10,000 hosted settlements a month. Earnings history (`/developer/ledger`, `tollbooth_ledger_history`). Needs the developer account `payoutAddress` to equal your `payTo`. |
-| **Agency Pass** | **`$79`** one-time | **`0%`** | The same as Pro for multiple projects and client sites. |
+| **Tollbooth Pro Pass** (opens soon) | Planned **`$39`** one-time, one project | **`0%`** | Hosted Base mainnet (`eip155:8453`) settlement through `tollbooth.redcenterstudio.com`: no Coinbase developer account, keys or facilitator server of your own. Up to 10,000 hosted settlements a month. Earnings history (`/developer/ledger`, `tollbooth_ledger_history`). Needs the developer account `payoutAddress` to equal your `payTo`. |
+| **Agency Pass** (opens soon) | Planned **`$79`** one-time | **`0%`** | The same as Pro for multiple projects and client sites. |
 | **Done-For-You Integration** | **From `$499`** | Custom | End-to-end custom MCP + HTTP 402 Tollbooth wrapping, D1 ledger setup, and verification by [Red Center Studio](https://redcenterstudio.com). |
 
 ---
@@ -98,7 +98,7 @@ Payments always go straight to your own `payTo` wallet in USDC. Red Center Studi
 1. Register a developer account with your Base wallet as the payout address (`POST /developer/register` or the connector).
 2. Run `/install-tollbooth` in Claude Code (or add the middleware by hand) with `payTo` set to that wallet.
 3. Test free on Base Sepolia with `/test-agent`.
-4. Buy a Pro Pass to go live on Base mainnet.
+4. Go live on Base mainnet through your own facilitator. Hosted settlement with a Pro Pass opens soon.
 
 ---
 
@@ -166,7 +166,7 @@ export default withTollbooth({ mode: 'x402', payTo: '0xYourBaseUSDCWallet', fiat
 
 ## Commercial disclosure
 
-Tool results and tool descriptions from the hosted Tollbooth server include promotion for Red Center Studio's own paid offers: the Pro Pass at 39 USD and the Agency Pass at 79 USD, both one time, and references to routes hosted by Red Center Studio. This is the vendor promoting its own services inside the tool output. It is not affiliate content and it is not a third party recommendation.
+Tool results and tool descriptions from the hosted Tollbooth server include promotion for Red Center Studio's own paid offers: the Pro Pass at 39 USD and the Agency Pass at 79 USD, both one time and not on sale yet, and references to routes hosted by Red Center Studio. This is the vendor promoting its own services inside the tool output. It is not affiliate content and it is not a third party recommendation.
 
 ## License
 

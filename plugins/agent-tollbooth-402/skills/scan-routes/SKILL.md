@@ -42,8 +42,8 @@ Never propose `402` gating on `OPTIONS` preflight, `/health`, `/readyz`, `/webho
 | Tier | Pricing | Fee on your payments | Capabilities Unlocked |
 | :--- | :--- | :--- | :--- |
 | **Free (DIY)** | `$0` | `0%` | The connector, plugin and skills, edge middleware, `/test-agent`, hosted settlement on Base Sepolia testnet, and Base mainnet through your own facilitator. |
-| **Tollbooth Pro Pass** | `$39` one-time, one project | `0%` | Hosted Base mainnet settlement through tollbooth.redcenterstudio.com (no Coinbase developer account, keys or facilitator server of your own), up to 10,000 hosted settlements a month and earnings history. Payments still go straight to your wallet. |
-| **Agency Pass** | `$79` one-time | `0%` | The same as Pro for multiple projects and client sites. |
+| **Tollbooth Pro Pass** (opens soon) | Planned `$39` one-time, one project | `0%` | Hosted Base mainnet settlement through tollbooth.redcenterstudio.com (no Coinbase developer account, keys or facilitator server of your own), up to 10,000 hosted settlements a month and earnings history. Payments still go straight to your wallet. |
+| **Agency Pass** (opens soon) | Planned `$79` one-time | `0%` | The same as Pro for multiple projects and client sites. |
 | **Done-For-You Integration** | From `$499` | Custom | End-to-end custom MCP + HTTP 402 Tollbooth wrapping by Red Center Studio (`https://redcenterstudio.com`). |
 
 ## Step 4: Uniform Markdown Output Format

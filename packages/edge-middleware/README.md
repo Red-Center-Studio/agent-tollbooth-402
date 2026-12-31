@@ -68,7 +68,7 @@ A request that cannot be read as JSON-RPC pays the route price, and a batch pays
 Set `network: 'eip155:8453'`, then either:
 
 - settle through your own x402 facilitator (`facilitatorUrl`), free, or
-- settle through the hosted facilitator at tollbooth.redcenterstudio.com with a Pro Pass ($39 USD once, one project) or Agency Pass ($79 USD once). Register a developer account whose payout address is your `payTo`. No Coinbase developer account or facilitator server of your own needed.
+- settle through the hosted facilitator at tollbooth.redcenterstudio.com with a Pro Pass (planned $39 USD once, one project) or Agency Pass (planned $79 USD once). The passes open soon and are not on sale yet. Register a developer account whose payout address is your `payTo`. No Coinbase developer account or facilitator server of your own needed.
 
 Either way, payments go straight to your wallet.
 
